@@ -110,6 +110,8 @@ export namespace FilterHelper {
     sort = 'sort',
     /** Matches values that exist in a provided collection. */
     whereIn = 'whereIn',
+    /** Matches values that do not exist in a provided collection. */
+    whereNotIn = 'whereNotIn',
   }
 
   /**
@@ -433,6 +435,7 @@ export namespace FilterHelper {
     [FilterOperator.lessThan]: '<',
     [FilterOperator.lessThanOrEqual]: '<=',
     [FilterOperator.notEqual]: '!=',
+    [FilterOperator.whereNotIn]: 'NOT IN',
   });
 
   /** SQL text for each sort direction, keyed by a validated {@link FilterOrder} member. */
@@ -950,6 +953,10 @@ export namespace FilterHelper {
         predicates.push(`${column} IN UNNEST(${bind(entry.value, [field.paramType])})`);
         continue;
       }
+      if (entry.operator === FilterOperator.whereNotIn) {
+        predicates.push(`${column} NOT IN UNNEST(${bind(entry.value, [field.paramType])})`);
+        continue;
+      }
       if (entry.operator === FilterOperator.contains) {
         // STRPOS keeps the value fully parameterised with no wildcard semantics, so a
         // `%` or `_` in user input cannot widen the match and no escaping is required.
@@ -1133,6 +1140,11 @@ export namespace FilterHelper {
         predicates.push(`${column} IN (${members.join(', ')})`);
         continue;
       }
+      if (entry.operator === FilterOperator.whereNotIn) {
+        const members = (entry.value as (number | string)[]).map((member) => literal(member));
+        predicates.push(`${column} NOT IN (${members.join(', ')})`);
+        continue;
+      }
       if (entry.operator === FilterOperator.contains) {
         predicates.push(sqlQueryType === SQLQueryType.openSearch
           ? openSearchContainsFragment(column, entry.value)
@@ -1243,6 +1255,10 @@ export namespace FilterHelper {
       case FilterOperator.whereIn: {
         const list = entry.value as (number | string)[];
         return Array.isArray(list) && list.some((member) => member === rowValue || String(member) === String(rowValue));
+      }
+      case FilterOperator.whereNotIn: {
+        const list = entry.value as (number | string)[];
+        return Array.isArray(list) && !list.some((member) => member === rowValue || String(member) === String(rowValue));
       }
       default:
         return false;
