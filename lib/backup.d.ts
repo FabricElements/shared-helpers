@@ -1,4 +1,3 @@
-export default _default;
 /**
  * Streams Firestore documents into a BigQuery table using the
  * {@link BigQueryStreamWriter} (BigQuery Storage Write API) and optionally
@@ -39,11 +38,12 @@ export default _default;
  *   `cause` so detail stays available to logs without being re-serialised into the
  *   message a caller sees.
  */
-declare function _default(data: {
+declare const _default: (data: {
     collection: string;
     dataset: string;
     delete?: boolean;
     items: any[];
     table: string;
     update?: boolean;
-}): Promise<void>;
+}) => Promise<void>;
+export default _default;

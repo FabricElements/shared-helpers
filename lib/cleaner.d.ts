@@ -1,4 +1,3 @@
-export default _default;
 /**
  * Submits the de-duplication query to BigQuery as an asynchronous job and
  * waits for results, logging a warning on failure without re-throwing.
@@ -14,9 +13,10 @@ export default _default;
  * @returns {Promise<void>} A Promise that resolves when the BigQuery job finishes, or
  *   resolves silently after logging a warning if the job fails.
  */
-declare function _default(filter: {
+declare const _default: (filter: {
     column?: string;
     dataset: string;
     table: string;
     timestamp: string;
-}): Promise<void>;
+}) => Promise<void>;
+export default _default;

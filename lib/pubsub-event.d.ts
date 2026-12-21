@@ -4,7 +4,6 @@
  */
 import { PubSub } from '@google-cloud/pubsub';
 import { Attributes, PublishOptions } from '@google-cloud/pubsub/build/src/publisher/index.js';
-export default _default;
 /**
  * Publishes a JSON-serialised message to a Google Cloud Pub/Sub topic.
  *
@@ -25,4 +24,5 @@ export default _default;
  * @returns {Promise<void>} A Promise that resolves when the publish call completes or when the
  *   error has been logged.
  */
-declare function _default(ps: PubSub, topic: string, data?: object, attributes?: Attributes, options?: PublishOptions): Promise<void>;
+declare const _default: (ps: PubSub, topic: string, data?: object, attributes?: Attributes, options?: PublishOptions) => Promise<void>;
+export default _default;

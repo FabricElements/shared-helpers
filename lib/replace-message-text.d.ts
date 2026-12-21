@@ -1,4 +1,3 @@
-export default _default;
 /**
  * Replaces `{placeholder}` tokens in a template string with values from a data map.
  *
@@ -18,9 +17,10 @@ export default _default;
  * @param {string} options.text - The template string containing `{placeholder}` tokens.
  * @returns {string} The rendered string with all tokens replaced and excess whitespace removed.
  */
-declare function _default(options: {
+declare const _default: (options: {
     data?: object;
     domains?: string[];
     language?: string;
     text: string;
-}): string;
+}) => string;
+export default _default;

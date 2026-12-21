@@ -2,7 +2,6 @@
  * @license
  * Copyright FabricElements. All Rights Reserved.
  */
-export default _default;
 /**
  * Calculates the recommended message dispatch throughput for a Twilio account.
  *
@@ -26,11 +25,11 @@ export default _default;
  *   - `speed` — per-`second`, `minute`, `hour`, and `day` throughput values
  *     scaled by `instances`.
  */
-declare function _default(options?: {
+declare const _default: (options?: {
     instances?: number;
     sleep?: number;
     time?: number;
-}): {
+}) => {
     instances: number;
     limit: number;
     sleep: number;
@@ -41,3 +40,4 @@ declare function _default(options?: {
         day: number;
     };
 };
+export default _default;
