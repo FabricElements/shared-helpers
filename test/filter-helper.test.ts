@@ -111,7 +111,7 @@ describe('FilterHelper enums', () => {
   it('exposes the Dart FilterOperator members verbatim', () => {
     expect(Object.values(FilterOperator)).toEqual([
       'equal', 'notEqual', 'contains', 'greaterThan', 'greaterThanOrEqual',
-      'lessThan', 'lessThanOrEqual', 'between', 'any', 'sort', 'whereIn',
+      'lessThan', 'lessThanOrEqual', 'between', 'any', 'sort', 'whereIn', 'whereNotIn',
     ]);
   });
 
@@ -154,6 +154,12 @@ describe('FilterHelper.Helper.decode accepted payloads', () => {
   it('decodes a list membership entry', () => {
     expect(Helper.decode(vector('whereInStrings'), options)).toEqual([
       {id: 'country', index: 0, operator: FilterOperator.whereIn, type: InputDataType.string, value: ['US', 'MX']},
+    ]);
+  });
+
+  it('decodes a negated list membership entry', () => {
+    expect(Helper.decode(vector('whereNotInStrings'), options)).toEqual([
+      {id: 'country', index: 0, operator: FilterOperator.whereNotIn, type: InputDataType.string, value: ['US', 'MX']},
     ]);
   });
 
@@ -201,6 +207,13 @@ describe('FilterHelper.Helper.decode dropped entries', () => {
 
   it('drops a list whose members are all null', () => {
     const encoded = encodePayload([{id: 'country', operator: 'whereIn', type: 'string', value: [null, null], index: 0}]);
+    expect(Helper.decode(encoded, options)).toEqual([]);
+  });
+
+  it('drops a whereNotIn list whose members are all null (negated symmetry)', () => {
+    const encoded = encodePayload([
+      {id: 'country', operator: 'whereNotIn', type: 'string', value: [null, null], index: 0},
+    ]);
     expect(Helper.decode(encoded, options)).toEqual([]);
   });
 
@@ -270,6 +283,7 @@ describe('FilterHelper.Helper.decode rejected payloads', () => {
     ['a range with one bound', [{id: 'created', operator: 'between', value: ['2024-01-01T00:00:00.000']}]],
     ['a range with three bounds', [{id: 'created', operator: 'between', value: ['a', 'b', 'c']}]],
     ['a non-array list membership value', [{id: 'country', operator: 'whereIn', value: 'US'}]],
+    ['a negated list membership with a scalar', [{id: 'country', operator: 'whereNotIn', value: 'US'}]],
     ['an array given to a scalar operator', [{id: 'status', operator: 'equal', value: ['a', 'b']}]],
     ['a non-string contains value', [{id: 'name', operator: 'contains', value: 12}]],
     ['an unsupported sort direction', [{id: 'sort', operator: 'sort', value: ['created', 'random']}]],
@@ -357,6 +371,23 @@ describe('FilterHelper.Helper.decodeToQueryFragment', () => {
     expect(fragment.where).toBe('`country_code` IN UNNEST(@f0)');
     expect(fragment.params).toEqual({f0: ['US', 'MX']});
     expect(fragment.types).toEqual({f0: ['STRING']});
+  });
+
+  it('builds a negated repeated parameter for whereNotIn', () => {
+    const fragment = Helper.decodeToQueryFragment(vector('whereNotInStrings'), options);
+    expect(fragment.where).toBe('`country_code` NOT IN UNNEST(@f0)');
+    expect(fragment.params).toEqual({f0: ['US', 'MX']});
+    expect(fragment.types).toEqual({f0: ['STRING']});
+  });
+
+  it('builds a negated repeated parameter for whereNotIn with integers', () => {
+    const encoded = encodePayload([
+      {id: 'amount', index: 0, operator: 'whereNotIn', type: 'int', value: [1, 2]},
+    ]);
+    const fragment = Helper.decodeToQueryFragment(encoded, options);
+    expect(fragment.where).toBe('`amount_total` NOT IN UNNEST(@f0)');
+    expect(fragment.params).toEqual({f0: [1, 2]});
+    expect(fragment.types).toEqual({f0: ['FLOAT64']});
   });
 
   it('uses STRPOS so wildcards in user input cannot widen a contains match', () => {
@@ -503,7 +534,7 @@ describe('Dart parity: FilterOperator', () => {
   it('should contain all expected enum values', () => {
     expect(Object.values(FilterOperator)).toEqual([
       'equal', 'notEqual', 'contains', 'greaterThan', 'greaterThanOrEqual',
-      'lessThan', 'lessThanOrEqual', 'between', 'any', 'sort', 'whereIn',
+      'lessThan', 'lessThanOrEqual', 'between', 'any', 'sort', 'whereIn', 'whereNotIn',
     ]);
   });
 });
@@ -1212,6 +1243,41 @@ describe('Dart parity: Helper.toSQL', () => {
       .toBe("SELECT * FROM `t` WHERE `country_code` IN ('US', 'MX')");
   });
 
+  it('renders whereIn/whereNotIn as literal IN lists with escaped strings and integers', () => {
+    // whereIn string escaping
+    const filtersIn = Helper.decode(encodePayload([
+      {id: 'country', index: 0, operator: 'whereIn', type: 'string', value: ["O'Brien", 'US']},
+    ]), sqlOptions);
+    expect(Helper.toSQL(filtersIn, 't', sqlOptions))
+      .toBe("SELECT * FROM `t` WHERE `country_code` IN ('O\\'Brien', 'US')");
+    // whereNotIn string escaping
+    const filtersNotIn = Helper.decode(encodePayload([
+      {id: 'country', index: 0, operator: 'whereNotIn', type: 'string', value: ["O'Brien", 'US']},
+    ]), sqlOptions);
+    expect(Helper.toSQL(filtersNotIn, 't', sqlOptions))
+      .toBe("SELECT * FROM `t` WHERE `country_code` NOT IN ('O\\'Brien', 'US')");
+    // whereIn/whereNotIn integers use bare numbers (amount → FLOAT64 paramType)
+    for (const op of ['whereIn', 'whereNotIn']) {
+      const f = Helper.decode(encodePayload([{id: 'amount', index: 0, operator: op, type: 'int', value: [10, 20]}]), sqlOptions);
+      const col = op === 'whereIn' ? 'IN' : 'NOT IN';
+      expect(Helper.toSQL(f, 't', sqlOptions)).toBe(`SELECT * FROM \`t\` WHERE \`amount_total\` ${col} (10, 20)`);
+    }
+  });
+
+  it('renders whereIn/whereNotIn with dates through the field TIMESTAMP paramType', () => {
+    // buildLiteralFragment uses field.paramType (TIMESTAMP) from the allow-list, not the
+    // filter entry's InputDataType.date. normaliseTemporal converts via Date.parse + toISOString
+    // which produces deterministic output when given explicit UTC input.
+    const dateVal = '2024-01-01T00:00:00.000Z';
+    for (const op of ['whereIn', 'whereNotIn']) {
+      const f = Helper.decode(encodePayload([{id: 'created', index: 0, operator: op, type: 'date', value: [dateVal]}]), sqlOptions);
+      const clause = op === 'whereIn' ? 'IN' : 'NOT IN';
+      expect(Helper.toSQL(f, 't', sqlOptions)).toBe(
+        `SELECT * FROM \`t\` WHERE \`created_at\` ${clause} (TIMESTAMP '2024-01-01T00:00:00.000Z')`,
+      );
+    }
+  });
+
   it('renders contains as STRPOS, not a raw LIKE with attacker-controlled wildcards', () => {
     const filters = Helper.decode(encodePayload([
       {id: 'name', index: 0, operator: 'contains', type: 'string', value: 'ada'},
@@ -1294,11 +1360,12 @@ describe('Dart parity: Helper.toSQL openSearch dialect', () => {
   it('leaves every dialect-agnostic operator unchanged for openSearch', () => {
     const filters = Helper.decode(encodePayload([
       {id: 'amount', index: 0, operator: 'between', type: 'double', value: [10, 20]},
-      {id: 'country', index: 1, operator: 'whereIn', type: 'string', value: ['US', 'MX']},
+      {id: 'country', index: 1, operator: 'whereIn', type: 'string', value: ['US']},
+      {id: 'name', index: 2, operator: 'whereNotIn', type: 'string', value: ['US']},
     ]), sqlOptions);
     expect(Helper.toSQL(filters, 't', sqlOptions, undefined, FilterHelper.SQLQueryType.openSearch)).toBe(
       'SELECT * FROM `t` WHERE `amount_total` >= 10 AND `amount_total` <= 20 '
-      + "AND `country_code` IN ('US', 'MX')",
+      + "AND `country_code` IN ('US') AND `display_name` NOT IN ('US')",
     );
   });
 
@@ -1456,6 +1523,47 @@ describe('Dart parity: Helper.filterJSON', () => {
       {id: 'score', index: 0, operator: FilterOperator.whereIn, type: InputDataType.int, value: [1]},
     ] as unknown as FilterHelper.FilterData[];
     expect(Helper.filterJSON(filters, scoreRows).map((row) => row.score)).toEqual([1]);
+  });
+
+  it('filters out rows whose values appear in the whereNotIn list via negated membership', () => {
+    // whereNotIn returns rows whose value is NOT in the provided collection, using the
+    // same strict membership semantics as whereIn but negated.
+    const scoreRows = [{score: 1}, {score: 21}, {score: 2}];
+    const filters = [
+      {id: 'score', index: 0, operator: FilterOperator.whereNotIn, type: InputDataType.int, value: [1, 21]},
+    ] as unknown as FilterHelper.FilterData[];
+    expect(Helper.filterJSON(filters, scoreRows).map((row) => row.score)).toEqual([2]);
+  });
+
+  it('empty whereNotIn list keeps all rows (nothing to exclude)', () => {
+    const rows = [{v: 1}, {v: 2}, {v: 3}];
+    const filters = [
+      {id: 'v', index: 0, operator: FilterOperator.whereNotIn, type: InputDataType.int, value: []},
+    ] as unknown as FilterHelper.FilterData[];
+    expect(Helper.filterJSON(filters, rows).length).toBe(3);
+  });
+
+  it('skips rows where the field is null rather than treating them as non-matching (whereNotIn symmetry)', () => {
+    // Null row values are skipped (continue) in filterJSON, so they neither match nor fail.
+    // This is identical behaviour to whereIn — no change from the Dart port.
+    const rows = [{score: 1}, {score: null}, {score: 2}];
+    const filters = [
+      {id: 'score', index: 0, operator: FilterOperator.whereNotIn, type: InputDataType.int, value: [1]},
+    ] as unknown as FilterHelper.FilterData[];
+    // score=null row is skipped entirely (not included, not excluded) — only score=2 remains.
+    expect(Helper.filterJSON(filters, rows).map((row) => row.score)).toEqual([2]);
+  });
+
+  it('correctly handles cross-type string membership in whereNotIn', () => {
+    // whereNotIn strict-membership negation checks both equality types.
+    // String filter value '2' matches numeric row num=2 (strict eq fails but toString works),
+    // but does NOT match num='1' (neither check passes).
+    const rows = [{num: 1}, {num: '2'}, {num: 2}];
+    const filters = [
+      {id: 'num', index: 0, operator: FilterOperator.whereNotIn, type: InputDataType.string, value: ['2']},
+    ] as unknown as FilterHelper.FilterData[];
+    // '2' matches num=2 (toString) and num='2' (toString), both excluded → only num=1 remains.
+    expect(Helper.filterJSON(filters, rows).map((row) => row.num)).toEqual([1]);
   });
 
   it('sorts by the declared sort target and direction without requiring a matching non-sort entry', () => {
