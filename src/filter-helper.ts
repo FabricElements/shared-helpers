@@ -435,7 +435,6 @@ export namespace FilterHelper {
     [FilterOperator.lessThan]: '<',
     [FilterOperator.lessThanOrEqual]: '<=',
     [FilterOperator.notEqual]: '!=',
-    [FilterOperator.whereNotIn]: 'NOT IN',
   });
 
   /** SQL text for each sort direction, keyed by a validated {@link FilterOrder} member. */
@@ -549,7 +548,7 @@ export namespace FilterHelper {
   /**
    * Validates a single element of a list-valued filter.
    *
-   * Booleans are rejected here because the list operators (`between`, `whereIn`) are
+   * Booleans are rejected here because the list operators (`between`, `whereIn`, `whereNotIn`) are
    * only meaningful over ordered or enumerable values.
    *
    * @param {unknown} value - The candidate element.
@@ -568,7 +567,7 @@ export namespace FilterHelper {
    * Determines whether a serialized value represents a cleared filter.
    *
    * The Dart encoder emits `null` for an unset value and an empty list for a cleared
-   * `between` or `whereIn` filter, and it does not strip those entries before encoding.
+   * `between`, `whereIn`, or `whereNotIn` filter, and it does not strip those entries before encoding.
    * Both mean "no constraint", so the entry is dropped rather than rejected.
    *
    * @param {unknown} value - The serialized value.
@@ -731,9 +730,10 @@ export namespace FilterHelper {
         validateListMember(value[1], position, maxValueLength),
       ];
     }
-    if (operator === FilterOperator.whereIn) {
-      if (!Array.isArray(value)) throw invalidPayload(`filter entry ${position}: whereIn requires a list value`);
-      if (value.length > maxArrayLength) throw invalidPayload(`filter entry ${position}: whereIn list exceeds the maximum length`);
+    if (operator === FilterOperator.whereIn || operator === FilterOperator.whereNotIn) {
+      const label = operator === FilterOperator.whereIn ? 'whereIn' : 'whereNotIn';
+      if (!Array.isArray(value)) throw invalidPayload(`filter entry ${position}: ${label} requires a list value`);
+      if (value.length > maxArrayLength) throw invalidPayload(`filter entry ${position}: ${label} list exceeds the maximum length`);
       const members = (value as unknown[])
         .filter((member) => member !== null && member !== undefined)
         .map((member) => validateListMember(member, position, maxValueLength));

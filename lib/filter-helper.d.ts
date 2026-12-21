@@ -51,7 +51,9 @@ export declare namespace FilterHelper {
         /** Represents sorting rather than filtering semantics. Contributes to `ORDER BY`. */
         sort = "sort",
         /** Matches values that exist in a provided collection. */
-        whereIn = "whereIn"
+        whereIn = "whereIn",
+        /** Matches values that do not exist in a provided collection. */
+        whereNotIn = "whereNotIn"
     }
     /**
      * Supported sort directions, matching the Dart `FilterOrder` enum.

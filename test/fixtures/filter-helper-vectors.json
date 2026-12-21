@@ -34,6 +34,11 @@
       "name": "whereInStrings"
     },
     {
+      "json": "[{\"id\":\"country\",\"type\":\"string\",\"operator\":\"whereNotIn\",\"value\":[\"US\",\"MX\"],\"index\":0}]",
+      "encoded": "W3siaWQiOiJjb3VudHJ5IiwidHlwZSI6InN0cmluZyIsIm9wZXJhdG9yIjoid2hlcmVOb3RJbiIsInZhbHVlIjpbIlVTIiwiTVgiXSwiaW5kZXgiOjB9XQ==",
+      "name": "whereNotInStrings"
+    },
+    {
       "json": "[{\"id\":\"sort\",\"type\":\"string\",\"operator\":\"sort\",\"value\":[\"created\",\"desc\"],\"index\":2}]",
       "encoded": "W3siaWQiOiJzb3J0IiwidHlwZSI6InN0cmluZyIsIm9wZXJhdG9yIjoic29ydCIsInZhbHVlIjpbImNyZWF0ZWQiLCJkZXNjIl0sImluZGV4IjoyfV0=",
       "name": "sortPair"
